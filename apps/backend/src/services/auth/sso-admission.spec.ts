@@ -4,12 +4,13 @@ describe('ssoAdmission', () => {
   it('admits a verified address, lower-cased and trimmed', () => {
     expect(
       ssoAdmission({ email: '  Admin@Kerchanshe.com ', emailVerified: true, allowList: undefined })
-    ).toEqual({ ok: true, email: 'admin@kerchanshe.com' });
+    ).toEqual({ ok: true, email: 'admin@kerchanshe.com', message: '' });
   });
 
   it.each([false, undefined])('refuses an address the identity provider did not verify (%s)', (verified) => {
     expect(ssoAdmission({ email: 'admin@kerchanshe.com', emailVerified: verified, allowList: undefined })).toEqual({
       ok: false,
+      email: '',
       message: SSO_NO_ACCESS,
     });
   });

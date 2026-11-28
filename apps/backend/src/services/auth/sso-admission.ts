@@ -10,7 +10,14 @@
 export const SSO_NO_ACCESS =
   'This account has no access to the engine. Ask an engine administrator to create your account first.';
 
-export type SsoAdmission = { ok: true; email: string } | { ok: false; message: string };
+// Not a union on purpose: the fork compiles without strict null checks, where a union on `ok` does not narrow.
+export interface SsoAdmission {
+  ok: boolean;
+  /** The normalised address when ok, otherwise empty. */
+  email: string;
+  /** Why not, when not ok; otherwise empty. */
+  message: string;
+}
 
 export function ssoAdmission(input: {
   email: string | undefined;
@@ -21,14 +28,14 @@ export function ssoAdmission(input: {
 }): SsoAdmission {
   const email = (input.email ?? '').trim().toLowerCase();
   if (!email || input.emailVerified !== true) {
-    return { ok: false, message: SSO_NO_ACCESS };
+    return { ok: false, email: '', message: SSO_NO_ACCESS };
   }
   const allowed = (input.allowList ?? '')
     .split(',')
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
   if (allowed.length > 0 && !allowed.includes(email)) {
-    return { ok: false, message: SSO_NO_ACCESS };
+    return { ok: false, email: '', message: SSO_NO_ACCESS };
   }
-  return { ok: true, email };
+  return { ok: true, email, message: '' };
 }
