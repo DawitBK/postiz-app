@@ -5,6 +5,7 @@ import { allInboxReaders } from '@gitroom/nestjs-libraries/integrations/inbox/re
 import {
   InboxChannelContext,
   InboxKind,
+  InboxNotSupportedError,
   InboxPostRef,
   InboxReader,
   InboxReplyTarget,

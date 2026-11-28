@@ -65,6 +65,7 @@ import {
 } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.service';
 import { GetInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/get.inbox.dto';
 import { ReplyInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/reply.inbox.dto';
+import { providerApps } from '@gitroom/nestjs-libraries/integrations/provider-apps';
 import { ModerateInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/moderate.inbox.dto';
 import {
   InboxNetworkError,
@@ -386,6 +387,13 @@ export class PublicIntegrationsController {
   ) {
     Sentry.metrics.count('public_api-request', 1);
     return this.inboxCall(() => this._inboxService.removePost(org.id, id));
+  }
+
+  /** Which networks have their developer app set up in this engine: the names of what is missing, never a value. */
+  @Get('/providers')
+  getProviders() {
+    Sentry.metrics.count('public_api-request', 1);
+    return providerApps();
   }
 
   @Get('/capabilities')
