@@ -45,26 +45,50 @@ export function Register() {
   const [code, setCode] = useState(getQuery?.get('code') || '');
   const [state] = useState(getQuery?.get('state') || '');
   const [show, setShow] = useState(false);
+  const [refusal, setRefusal] = useState('');
   useEffect(() => {
     if (provider && code) {
       load();
     }
   }, []);
   const load = useCallback(async () => {
-    const { token } = await (
-      await fetch(`/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`, {
+    const response = await fetch(
+      `/auth/oauth/${provider?.toUpperCase() || 'LOCAL'}/exists`,
+      {
         method: 'POST',
         body: JSON.stringify({
           code,
           state,
         }),
-      })
-    ).json();
+      }
+    );
+    // Kerchanshe change (DCC W-07): the engine is closed; an SSO account nobody created here is refused
+    if (response.status === 403) {
+      const answer = await response.json().catch(() => ({}));
+      setRefusal(
+        answer?.message ||
+          'This account has no access to the engine. Ask an engine administrator to create your account first.'
+      );
+      return;
+    }
+    const { token } = await response.json();
     if (token) {
       setCode(token);
       setShow(true);
     }
   }, [provider, code]);
+  if (refusal) {
+    return (
+      <div role="alert" className="text-center">
+        <p>{refusal}</p>
+        <p>
+          <a href="/auth/login" className="underline">
+            Back to sign in
+          </a>
+        </p>
+      </div>
+    );
+  }
   if (!code && !provider) {
     return <RegisterAfter token="" provider="LOCAL" />;
   }
