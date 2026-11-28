@@ -49,7 +49,7 @@ export async function paginate<T>(
 
 /** A request with a JSON body, or without one. */
 export function jsonRequest(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   headers: Record<string, string> = {},
   body?: unknown
 ): RequestInit {
