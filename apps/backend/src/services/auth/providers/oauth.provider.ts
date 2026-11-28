@@ -40,7 +40,7 @@ export class OauthProvider extends AuthProviderAbstract {
     const { authUrl, clientId, frontendUrl } = this.getConfig();
     const params = new URLSearchParams({
       client_id: clientId,
-      scope: 'openid profile email',
+      scope: process.env.POSTIZ_OAUTH_SCOPES || 'openid profile email',
       response_type: 'code',
       state: query?.state || 'login',
       redirect_uri: `${frontendUrl}/settings`,
@@ -89,7 +89,8 @@ export class OauthProvider extends AuthProviderAbstract {
       throw new Error(`User info request failed: ${error}`);
     }
 
-    const { email, sub: id } = await response.json();
-    return { email, id };
+    const { email, sub: id, email_verified } = await response.json();
+    // Kerchanshe change: pass on what the identity provider says about the address (see sso-admission.ts)
+    return { email, id, emailVerified: email_verified === true || email_verified === 'true' };
   }
 }

@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  SSO_NO_ACCESS,
+  ssoAdmission,
+} from '@gitroom/backend/services/auth/sso-admission';
 import { Provider, User } from '@prisma/client';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
@@ -20,11 +24,14 @@ export class AuthService {
     private _providerManager: AuthProviderManager
   ) {}
   async canRegister(provider: string) {
-    if (
-      process.env.DISABLE_REGISTRATION !== 'true' ||
-      provider === Provider.GENERIC
-    ) {
+    if (process.env.DISABLE_REGISTRATION !== 'true') {
       return true;
+    }
+
+    // Kerchanshe change (DCC W-07): upstream exempts the generic OAuth sign-in here, so anybody the identity provider
+    // knows could create an account. With registration closed only the very first account may be made, and not by SSO.
+    if (provider === Provider.GENERIC) {
+      return false;
     }
 
     return (await this._organizationService.getCount()) === 0;
@@ -324,6 +331,27 @@ export class AuthService {
     );
     if (checkExists) {
       return { jwt: await this.jwt(checkExists) };
+    }
+
+    // Kerchanshe change (DCC W-07): with registration closed, the generic SSO may only sign in a person an engine
+    // administrator has already created (matched by verified e-mail). Never hand a token to the registration screen.
+    if (
+      (provider as string) === Provider.GENERIC &&
+      process.env.DISABLE_REGISTRATION === 'true'
+    ) {
+      const admitted = ssoAdmission({
+        email: user.email,
+        emailVerified: user.emailVerified,
+        allowList: process.env.POSTIZ_OAUTH_ALLOWED_EMAILS,
+      });
+      if (!admitted.ok) {
+        throw new ForbiddenException(admitted.message);
+      }
+      const existing = await this._userService.getUserByEmail(admitted.email);
+      if (!existing || !existing.activated) {
+        throw new ForbiddenException(SSO_NO_ACCESS);
+      }
+      return { jwt: await this.jwt(existing) };
     }
 
     return { token };
