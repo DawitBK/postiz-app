@@ -1,3 +1,4 @@
+import { pkceChallenge, pkceVerifier } from '@gitroom/backend/services/auth/pkce';
 import {
   AuthProvider,
   AuthProviderAbstract,
@@ -38,18 +39,36 @@ export class OauthProvider extends AuthProviderAbstract {
 
   generateLink(query?: { state?: string }): string {
     const { authUrl, clientId, frontendUrl } = this.getConfig();
+    const state = query?.state || 'login';
     const params = new URLSearchParams({
       client_id: clientId,
       scope: process.env.POSTIZ_OAUTH_SCOPES || 'openid profile email',
       response_type: 'code',
-      state: query?.state || 'login',
+      state,
       redirect_uri: `${frontendUrl}/settings`,
     });
+    // Kerchanshe change (DCC W-07): PKCE, because the Group single sign-on requires it (see pkce.ts)
+    if (this.pkceOn()) {
+      params.set(
+        'code_challenge',
+        pkceChallenge(pkceVerifier(state, process.env.JWT_SECRET!))
+      );
+      params.set('code_challenge_method', 'S256');
+    }
 
     return `${authUrl}?${params.toString()}`;
   }
 
-  async getToken(code: string, _redirectUri?: string): Promise<string> {
+  /** POSTIZ_OAUTH_PKCE=false switches it off for an identity provider that does not want it. */
+  private pkceOn() {
+    return process.env.POSTIZ_OAUTH_PKCE !== 'false' && !!process.env.JWT_SECRET;
+  }
+
+  async getToken(
+    code: string,
+    _redirectUri?: string,
+    state?: string
+  ): Promise<string> {
     const { tokenUrl, clientId, clientSecret, frontendUrl } = this.getConfig();
     const response = await fetch(`${tokenUrl}`, {
       method: 'POST',
@@ -63,6 +82,9 @@ export class OauthProvider extends AuthProviderAbstract {
         client_secret: clientSecret,
         code,
         redirect_uri: `${frontendUrl}/settings`,
+        ...(this.pkceOn() && state
+          ? { code_verifier: pkceVerifier(state, process.env.JWT_SECRET!) }
+          : {}),
       }),
     });
 
