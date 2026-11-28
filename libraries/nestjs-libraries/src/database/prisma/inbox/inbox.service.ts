@@ -5,11 +5,18 @@ import { allInboxReaders } from '@gitroom/nestjs-libraries/integrations/inbox/re
 import {
   InboxChannelContext,
   InboxKind,
+  InboxNotSupportedError,
   InboxPostRef,
   InboxReader,
   InboxReplyTarget,
   NetworkMessage,
 } from '@gitroom/nestjs-libraries/integrations/inbox/inbox.types';
+import {
+  actionsFor,
+  ActionName,
+  ActionSupport,
+} from '@gitroom/nestjs-libraries/integrations/actions';
+import { InboxAllowance } from '@gitroom/nestjs-libraries/integrations/inbox/inbox.types';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 
 /** One comment or direct message, as the public API shows it. No token, no network secret. */
@@ -25,6 +32,15 @@ export interface InboxItem {
   networkPostId: string | null;
   /** True when the channel account already answered this message. */
   replied: boolean;
+}
+
+/** What one channel's network lets the engine do. */
+export interface ChannelCapabilities {
+  integrationId: string;
+  identifier: string;
+  comments: InboxAllowance;
+  directMessages: InboxAllowance;
+  actions: ActionSupport;
 }
 
 export interface InboxResult {
@@ -196,12 +212,19 @@ export class InboxService {
     return { messages, problems };
   }
 
-  /** Answers one message in public, as the channel account. Throws InboxNotFoundError when the id is not found. */
-  async reply(
+  /**
+   * Finds one message again on its network (its id says which channel and what kind), so that what the network needs to act on it (a
+   * thread, a parent, the author) is the network's own. Throws InboxNotFoundError when the id, the channel or the message is not found.
+   */
+  private async locateMessage(
     orgId: string,
-    id: string,
-    text: string
-  ): Promise<{ replyId: string | null }> {
+    id: string
+  ): Promise<{
+    reader: InboxReader;
+    ctx: InboxChannelContext;
+    target: InboxReplyTarget;
+    identifier: string;
+  }> {
     const firstColon = id.indexOf(':');
     const secondColon = id.indexOf(':', firstColon + 1);
     if (firstColon < 1 || secondColon < 0) {
@@ -223,7 +246,6 @@ export class InboxService {
       throw new InboxNotFoundError('That channel has no inbox.');
     }
 
-    // The message is read again, so what the network needs to answer it (a thread, a parent) is the network's own.
     const now = new Date();
     const since = new Date(now.getTime() - REPLY_LOOKBACK_DAYS * DAY);
     const ctx = this.contextOf(integration);
@@ -236,15 +258,119 @@ export class InboxService {
     if (!message) {
       throw new InboxNotFoundError('That message was not found any more.');
     }
-    const target: InboxReplyTarget = {
-      networkId: message.networkId,
-      kind: message.kind,
-      networkPostId: message.networkPostId,
-      parentNetworkId: message.parentNetworkId,
-      threadId: message.threadId,
-      authorId: message.authorId,
-      replyContext: message.replyContext ?? {},
+    return {
+      reader,
+      ctx,
+      identifier: integration.providerIdentifier,
+      target: {
+        networkId: message.networkId,
+        kind: message.kind,
+        networkPostId: message.networkPostId,
+        parentNetworkId: message.parentNetworkId,
+        threadId: message.threadId,
+        authorId: message.authorId,
+        replyContext: message.replyContext ?? {},
+      },
     };
+  }
+
+  /** Answers one message in public, as the channel account. Throws InboxNotFoundError when the id is not found. */
+  async reply(
+    orgId: string,
+    id: string,
+    text: string
+  ): Promise<{ replyId: string | null }> {
+    const { reader, ctx, target } = await this.locateMessage(orgId, id);
     return reader.reply(ctx, target, text);
+  }
+
+  /**
+   * Hides or deletes a comment, or blocks its author, on the network itself (DCC task E-14). DCC authorises and records the action before
+   * it asks; a network that offers no way throws InboxNotSupportedError with its reason, and nothing is faked.
+   */
+  async moderate(
+    orgId: string,
+    id: string,
+    action: ActionName
+  ): Promise<{ done: true }> {
+    const { ctx, target, identifier } = await this.locateMessage(orgId, id);
+    const actions = actionsFor(identifier);
+    if (!actions) {
+      throw new InboxNotSupportedError('This channel has no moderation.');
+    }
+    if (target.kind !== 'comment') {
+      throw new InboxNotSupportedError(
+        'Only comments can be hidden, deleted or blocked; a direct message cannot.'
+      );
+    }
+    if (action === 'hide') await actions.hideComment(ctx, target);
+    else if (action === 'delete') await actions.deleteComment(ctx, target);
+    else await actions.blockAuthor(ctx, target);
+    return { done: true };
+  }
+
+  /**
+   * Takes a published post down from its network (DCC task RQ-026). The post must have been published through this engine (it has the
+   * network's own id). Throws InboxNotFoundError when it is not found or was never published, InboxNotSupportedError with the network's
+   * reason when the network offers no way.
+   */
+  async removePost(orgId: string, postId: string): Promise<{ removed: true }> {
+    const posts = await this._postsService.getPostsRecursively(
+      postId,
+      true,
+      orgId,
+      true
+    );
+    const post: any = posts[0];
+    if (!post || !post.integration) {
+      throw new InboxNotFoundError('That post was not found.');
+    }
+    if (post.state !== 'PUBLISHED' || !post.releaseId) {
+      throw new InboxNotFoundError(
+        'That post has not been published to a network, so there is nothing to take down there.'
+      );
+    }
+    const actions = actionsFor(post.integration.providerIdentifier);
+    if (!actions) {
+      throw new InboxNotSupportedError(
+        'This channel cannot take posts down from here.'
+      );
+    }
+    await actions.removePost(
+      this.contextOf(post.integration),
+      String(post.releaseId)
+    );
+    return { removed: true };
+  }
+
+  /**
+   * What each connected channel's network lets the engine do: read and answer comments and messages, hide, delete, block, take a post down.
+   * It is what the network's API offers for this kind of channel, not a promise that the app's permissions were granted: DCC shows it as it is.
+   */
+  async capabilities(orgId: string): Promise<ChannelCapabilities[]> {
+    const channels = (
+      await this._integrationService.getIntegrationsList(orgId)
+    ).filter((item) => !item.disabled);
+    return channels.map((channel) => {
+      const reader = this.readerFor(channel.providerIdentifier);
+      const actions = actionsFor(channel.providerIdentifier);
+      const noInbox = {
+        supported: false as const,
+        reason: 'This channel has no inbox in the engine.',
+      };
+      const inbox = reader?.support();
+      return {
+        integrationId: channel.id,
+        identifier: channel.providerIdentifier,
+        comments: inbox?.comments ?? noInbox,
+        directMessages: inbox?.directMessages ?? noInbox,
+        actions: actions?.support() ?? {
+          hideComment: noInbox,
+          deleteComment: noInbox,
+          blockAuthor: noInbox,
+          removePost: noInbox,
+        },
+      };
+    });
   }
 }

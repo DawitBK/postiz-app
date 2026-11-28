@@ -65,6 +65,8 @@ import {
 } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.service';
 import { GetInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/get.inbox.dto';
 import { ReplyInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/reply.inbox.dto';
+import { providerApps } from '@gitroom/nestjs-libraries/integrations/provider-apps';
+import { ModerateInboxDto } from '@gitroom/nestjs-libraries/dtos/inbox/moderate.inbox.dto';
 import {
   InboxNetworkError,
   InboxNotSupportedError,
@@ -365,6 +367,63 @@ export class PublicIntegrationsController {
       new Date(query.to),
       query.integration
     );
+  }
+
+  @Post('/inbox/moderate')
+  async moderateInbox(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: ModerateInboxDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this.inboxCall(() =>
+      this._inboxService.moderate(org.id, body.id, body.action)
+    );
+  }
+
+  @Post('/posts/:id/remove-from-network')
+  async removeFromNetwork(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this.inboxCall(() => this._inboxService.removePost(org.id, id));
+  }
+
+  /** Which networks have their developer app set up in this engine: the names of what is missing, never a value. */
+  @Get('/providers')
+  getProviders() {
+    Sentry.metrics.count('public_api-request', 1);
+    return providerApps();
+  }
+
+  @Get('/capabilities')
+  async getCapabilities(@GetOrgFromRequest() org: Organization) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._inboxService.capabilities(org.id);
+  }
+
+  /** The same mapping of a network's failure to an HTTP answer for every call that goes to a network. */
+  private async inboxCall<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof InboxNotFoundError) {
+        throw new HttpException({ message: error.message }, 404);
+      }
+      if (error instanceof InboxNotSupportedError) {
+        throw new HttpException({ message: error.message }, 422);
+      }
+      if (error instanceof InboxTokenError) {
+        throw new HttpException({ message: error.message }, 401);
+      }
+      if (error instanceof InboxNetworkError) {
+        throw new HttpException(
+          { message: error.message },
+          error.retryable ? 503 : 502
+        );
+      }
+      throw error;
+    }
   }
 
   @Post('/inbox/reply')
