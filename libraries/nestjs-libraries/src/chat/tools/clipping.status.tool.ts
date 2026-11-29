@@ -4,7 +4,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { ClippingService } from '@gitroom/nestjs-libraries/database/prisma/clipping/clipping.service';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 @Injectable()
 export class ClippingStatusTool implements AgentToolInterface {

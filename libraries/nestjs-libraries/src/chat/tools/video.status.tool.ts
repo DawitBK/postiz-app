@@ -3,7 +3,7 @@ import { createTool } from '@mastra/core/tools';
 import { Injectable } from '@nestjs/common';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
-import { z } from 'zod';
+import { z } from 'zod/v3';
 
 @Injectable()
 export class VideoStatusTool implements AgentToolInterface {
