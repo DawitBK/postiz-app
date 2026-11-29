@@ -37,7 +37,8 @@
     "docker-build": "./var/docker/docker-build.sh",
     "docker-create": "./var/docker/docker-create.sh",
     "postinstall": "pnpm run prisma-generate",
-    "test": "jest --config jest.config.js"
+    "test": "jest --config jest.config.js",
+    "test:ai-tools": "esbuild libraries/nestjs-libraries/src/chat/ai-tools.check.ts --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.json --alias:@gitroom/nestjs-libraries/database/prisma/media/media.service=./scripts/checks/media-service-stub.ts --alias:@gitroom/nestjs-libraries=./libraries/nestjs-libraries/src --alias:@gitroom/helpers=./libraries/helpers/src --alias:@gitroom/backend=./apps/backend/src --outfile=dist-check/ai-tools.check.mjs && node --test dist-check/ai-tools.check.mjs"
   },
   "dependencies": {
     "@ag-ui/mastra": "^1.1.4",
