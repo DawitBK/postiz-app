@@ -29,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Our specs: every action, reader and provider rule is checked against the network's documented request, with the network mocked.
       - run: pnpm test
+      # The AI-agent and chat tools (not used by DCC) run on zod 4; a mastra agent with a scripted model calls a tool and is refused on bad input.
+      - run: pnpm run test:ai-tools
       # The same build step the image runs (Dockerfile.dev). It is also the type-check of the three apps.
       - run: pnpm run build
         env:
