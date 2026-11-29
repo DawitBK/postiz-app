@@ -1,0 +1,16 @@
+# Code owners are requested for review automatically; with branch protection their approval is required to merge.
+# The LAST matching pattern wins.
+
+# Default: the architect reviews anything not listed below.
+*                                                        @DawitBK
+
+# Woluman: the networks (providers, inbox readers, actions) and the public API
+/libraries/nestjs-libraries/src/integrations/            @wolu-man
+/apps/backend/src/public-api/                            @wolu-man
+
+# Security-critical areas ALWAYS need the architect, even inside a teammate's folder.
+/apps/backend/src/services/auth/                         @DawitBK
+/.github/                                                @DawitBK
+/scripts/security/                                       @DawitBK
+/package.json                                            @DawitBK
+/pnpm-lock.yaml                                          @DawitBK

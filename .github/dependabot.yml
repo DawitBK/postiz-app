@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    # Updates go to the integration branch first, like every other change. Never straight to main.
+    target-branch: postiz-develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Majors are taken on purpose, with a plan (operational-engine/UPGRADES.md in DCC), not by a bot.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: postiz-develop
+    schedule:
+      interval: monthly

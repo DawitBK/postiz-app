@@ -2,7 +2,7 @@ import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.in
 import { createTool } from '@mastra/core/tools';
 import { Injectable } from '@nestjs/common';
 import { VideoManager } from '@gitroom/nestjs-libraries/videos/video.manager';
-import z from 'zod';
+import z from 'zod/v3';
 import { ModuleRef } from '@nestjs/core';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 

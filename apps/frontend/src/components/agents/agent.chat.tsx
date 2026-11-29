@@ -161,21 +161,21 @@ const Message: FC<UserMessageProps> = (props) => {
     const text =
       typeof content === 'string'
         ? content
-        : content.map((p) => (p.type === 'text' ? p.text : '')).join('');
+        : content.map((p: { type: string; text?: string }) => (p.type === 'text' ? p.text : '')).join('');
 
     return text
-      .replace(/Video: (http.*mp4\n)/g, (match, p1) => {
+      .replace(/Video: (http.*mp4\n)/g, (match: string, p1: string) => {
         return `<video controls class="h-[150px] w-[150px] rounded-[8px] mb-[10px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
       })
-      .replace(/Image: (http.*\n)/g, (match, p1) => {
+      .replace(/Image: (http.*\n)/g, (match: string, p1: string) => {
         return `<img src="${p1.trim()}" class="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />`;
       })
-      .replace(/\[\-\-Media\-\-\](.*)\[\-\-Media\-\-\]/g, (match, p1) => {
+      .replace(/\[\-\-Media\-\-\](.*)\[\-\-Media\-\-\]/g, (match: string, p1: string) => {
         return `<div class="flex justify-center mt-[20px]">${p1}</div>`;
       })
       .replace(
         /(\[--integrations--\][\s\S]*?\[--integrations--\])/g,
-        (match, p1) => {
+        (match: string, p1: string) => {
           return ``;
         }
       );
