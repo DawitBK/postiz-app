@@ -29,10 +29,20 @@ const ALLOWED_MIME_TYPES = new Set<string>([
   'image/bmp',
   'image/tiff',
   'video/mp4',
+  'video/quicktime',
+  'video/webm',
   'audio/mpeg',
   'audio/mp4',
   'audio/wav',
   'audio/ogg',
+  'audio/x-m4a',
+  'audio/flac',
+  'audio/x-flac',
+  'application/ogg',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 class CloudflareStorage implements IUploadProvider {

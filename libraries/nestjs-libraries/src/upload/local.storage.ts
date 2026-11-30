@@ -18,10 +18,25 @@ const LOCAL_STORAGE_ALLOWED_MIME = new Set<string>([
   'image/bmp',
   'image/tiff',
   'video/mp4',
+  // DCC accepts these two as well (a phone records .mov), so a file DCC took is a file the engine takes.
+  'video/quicktime',
+  'video/webm',
   'audio/mpeg',
   'audio/mp4',
   'audio/wav',
   'audio/ogg',
+  // What the file sniffer really reports for these (checked 2026-12-01): an .m4a is 'audio/x-m4a', an .ogg is 'application/ogg',
+  // so the types above alone refused two of the four audio formats they were meant to allow.
+  'audio/x-m4a',
+  'audio/flac',
+  'audio/x-flac',
+  'application/ogg',
+  // Documents, for the networks that take them as attachments (LinkedIn: PDF; Telegram and Discord: any of these). The sniffer reads the
+  // bytes, so a renamed file is not accepted.
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 export class LocalStorage implements IUploadProvider {
   constructor(private uploadDirectory: string) {}

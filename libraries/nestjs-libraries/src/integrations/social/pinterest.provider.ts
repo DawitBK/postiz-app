@@ -6,6 +6,8 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { createReadStream } from 'fs';
+import { ownUploadLocalPath } from '@gitroom/nestjs-libraries/integrations/own.upload';
 import { Integration } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { PinterestSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/pinterest.dto';
@@ -316,9 +318,15 @@ export class PinterestProvider
         })
       ).json();
 
-      const { data } = await this.getSsrfSafeAxios().get(findMp4.path, {
-        responseType: 'stream',
-      });
+      // An own upload is read from the disk (see own.upload.ts); any other address goes through the SSRF-safe client.
+      const ownFile = ownUploadLocalPath(findMp4.path);
+      const data = ownFile
+        ? createReadStream(ownFile)
+        : (
+            await this.getSsrfSafeAxios().get(findMp4.path, {
+              responseType: 'stream',
+            })
+          ).data;
 
       const formData = Object.keys(upload_parameters)
         .filter((f) => f)

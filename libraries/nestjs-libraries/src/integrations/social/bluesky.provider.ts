@@ -30,6 +30,11 @@ import {
   getSsrfSafeDispatcher,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import sharp from 'sharp';
+import { readFileSync } from 'fs';
+import {
+  fetchMedia,
+  ownUploadLocalPath,
+} from '@gitroom/nestjs-libraries/integrations/own.upload';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -39,10 +44,17 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 async function reduceImageBySize(url: string, maxSizeKB = 976) {
   try {
     // Fetch the image from the URL
-    const response = await getSsrfSafeAxios().get(url, {
-      responseType: 'arraybuffer',
-    });
-    let imageBuffer = Buffer.from(response.data);
+    // An own upload is read from the disk (see own.upload.ts); any other address goes through the SSRF-safe client.
+    const ownFile = ownUploadLocalPath(url);
+    let imageBuffer = ownFile
+      ? readFileSync(ownFile)
+      : Buffer.from(
+          (
+            await getSsrfSafeAxios().get(url, {
+              responseType: 'arraybuffer',
+            })
+          ).data
+        );
 
     // Use sharp to get the metadata of the image
     const metadata = await sharp(imageBuffer).metadata();
@@ -88,13 +100,16 @@ async function startVideoUpload(
   // The video is never buffered in memory: the size comes from a HEAD request
   // and the bytes are streamed straight from the source into the upload.
   setHeartbeatDetails('bluesky: video size');
-  const headResponse = await fetch(videoPath, {
-    method: 'HEAD',
-    // identity encoding so content-length matches the bytes the GET streams
-    headers: { 'accept-encoding': 'identity' },
+  const headResponse = await fetchMedia(
+    videoPath,
+    {
+      method: 'HEAD',
+      // identity encoding so content-length matches the bytes the GET streams
+      headers: { 'accept-encoding': 'identity' },
+    },
     // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-    dispatcher: getSsrfSafeDispatcher(),
-  });
+    (address, init) => fetch(address, { ...init, dispatcher: getSsrfSafeDispatcher() })
+  );
   const videoSize = Number(headResponse.headers.get('content-length') || 0);
   if (!headResponse.ok || !videoSize) {
     throw new BadBody(
@@ -106,11 +121,12 @@ async function startVideoUpload(
   }
 
   setHeartbeatDetails('bluesky: read video');
-  const videoResponse = await fetch(videoPath, {
-    headers: { 'accept-encoding': 'identity' },
+  const videoResponse = await fetchMedia(
+    videoPath,
+    { headers: { 'accept-encoding': 'identity' } },
     // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-    dispatcher: getSsrfSafeDispatcher(),
-  });
+    (address, init) => fetch(address, { ...init, dispatcher: getSsrfSafeDispatcher() })
+  );
   if (!videoResponse.ok || !videoResponse.body) {
     throw new Error(`Failed to fetch video: ${videoResponse.statusText}`);
   }
@@ -136,8 +152,33 @@ async function startVideoUpload(
     duplex: 'half',
   } as any);
 
-  const jobStatus = (await uploadResponse.json()) as AppBskyVideoDefs.JobStatus;
+  const answerText = await uploadResponse.text();
+  let jobStatus: AppBskyVideoDefs.JobStatus & {
+    error?: string;
+    message?: string;
+  };
+  try {
+    jobStatus = JSON.parse(answerText);
+  } catch {
+    jobStatus = {} as any;
+  }
   console.log('JobId:', jobStatus.jobId);
+
+  // Bluesky's video service answers a refusal (an unverified e-mail address, a video that is too long or too large, the daily limit) with an
+  // HTTP error and a reason, and no job id. Say that reason: "missing jobId" told nobody anything.
+  if (!jobStatus.jobId) {
+    const reason =
+      jobStatus.message ||
+      jobStatus.error ||
+      answerText.slice(0, 200) ||
+      `HTTP ${uploadResponse.status}`;
+    throw new BadBody(
+      'bluesky',
+      JSON.stringify({ status: uploadResponse.status }),
+      {} as any,
+      `Bluesky's video service refused the video: ${reason}`
+    );
+  }
 
   if (jobStatus.state === 'JOB_STATE_FAILED') {
     throw new BadBody(
