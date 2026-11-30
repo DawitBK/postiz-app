@@ -152,8 +152,33 @@ async function startVideoUpload(
     duplex: 'half',
   } as any);
 
-  const jobStatus = (await uploadResponse.json()) as AppBskyVideoDefs.JobStatus;
+  const answerText = await uploadResponse.text();
+  let jobStatus: AppBskyVideoDefs.JobStatus & {
+    error?: string;
+    message?: string;
+  };
+  try {
+    jobStatus = JSON.parse(answerText);
+  } catch {
+    jobStatus = {} as any;
+  }
   console.log('JobId:', jobStatus.jobId);
+
+  // Bluesky's video service answers a refusal (an unverified e-mail address, a video that is too long or too large, the daily limit) with an
+  // HTTP error and a reason, and no job id. Say that reason: "missing jobId" told nobody anything.
+  if (!jobStatus.jobId) {
+    const reason =
+      jobStatus.message ||
+      jobStatus.error ||
+      answerText.slice(0, 200) ||
+      `HTTP ${uploadResponse.status}`;
+    throw new BadBody(
+      'bluesky',
+      JSON.stringify({ status: uploadResponse.status }),
+      {} as any,
+      `Bluesky's video service refused the video: ${reason}`
+    );
+  }
 
   if (jobStatus.state === 'JOB_STATE_FAILED') {
     throw new BadBody(
