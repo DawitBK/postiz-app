@@ -5,7 +5,9 @@ import { IUploadProvider } from './upload.interface';
 const { fileTypeStream } = require('file-type');
 
 // What users may put in the media library, whether by multipart upload or
-// from a remote URL; narrower than what storage itself accepts, no audio
+// from a remote URL. Our additions (2026-12-01): phone video (.mov, .webm), audio files and documents (PDF, Word, Excel, PowerPoint), because
+// DCC accepts them and the networks that take them (Telegram, Discord, LinkedIn, Mastodon) need the engine to take them too. The file's own
+// bytes decide the type (file-type), never its name. The storage providers (local.storage.ts, cloudflare.storage.ts) keep the same list.
 export const UPLOAD_ALLOWED_MIME = new Set<string>([
   'image/jpeg',
   'image/png',
@@ -15,6 +17,20 @@ export const UPLOAD_ALLOWED_MIME = new Set<string>([
   'image/bmp',
   'image/tiff',
   'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/wav',
+  'audio/ogg',
+  'audio/x-m4a',
+  'audio/flac',
+  'audio/x-flac',
+  'application/ogg',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 export function getMaxSize(mimeType: string): number {
@@ -22,6 +38,10 @@ export function getMaxSize(mimeType: string): number {
     return 10 * 1024 * 1024; // 10 MB
   } else if (mimeType.startsWith('video/')) {
     return 1024 * 1024 * 1024; // 1 GB
+  } else if (mimeType.startsWith('audio/') || mimeType === 'application/ogg') {
+    return 40 * 1024 * 1024; // 40 MB
+  } else if (mimeType.startsWith('application/')) {
+    return 50 * 1024 * 1024; // 50 MB (documents)
   } else {
     throw new BadRequestException('Unsupported file type.');
   }
