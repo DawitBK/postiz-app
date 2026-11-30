@@ -14,7 +14,7 @@ import { Readable } from 'stream';
  */
 export function ownUploadLocalPath(
   address: string | undefined | null,
-  env: { FRONTEND_URL?: string; UPLOAD_DIRECTORY?: string } = process.env
+  env: Record<string, string | undefined> = process.env
 ): string | null {
   const front = (env.FRONTEND_URL || '').replace(/\/+$/, '');
   const dir = env.UPLOAD_DIRECTORY;
