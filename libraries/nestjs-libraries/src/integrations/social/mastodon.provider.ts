@@ -13,6 +13,7 @@ import {
   SocialAbstract,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { fetchMedia } from '@gitroom/nestjs-libraries/integrations/own.upload';
 import { timer } from '@gitroom/helpers/utils/timer';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
@@ -179,12 +180,13 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     // and the whole request is rebuilt per attempt by runStreamedUpload since
     // a consumed stream can't be replayed.
     const media = await this.runStreamedUpload<{ id: string }>(async () => {
-      const fileResponse = await fetch(fileUrl, {
+      const fileResponse = await fetchMedia(
+        fileUrl,
         // identity encoding so content-length matches the streamed bytes
-        headers: { 'accept-encoding': 'identity' },
+        { headers: { 'accept-encoding': 'identity' } },
         // @ts-ignore - undici-only option; blocks SSRF to internal IPs
-        dispatcher: getSsrfSafeDispatcher(),
-      });
+        (address, init) => fetch(address, { ...init, dispatcher: getSsrfSafeDispatcher() })
+      );
       if (!fileResponse.ok || !fileResponse.body) {
         throw new Error(`Failed to fetch media: ${fileResponse.statusText}`);
       }

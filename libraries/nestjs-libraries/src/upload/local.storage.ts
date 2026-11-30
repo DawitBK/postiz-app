@@ -18,6 +18,9 @@ const LOCAL_STORAGE_ALLOWED_MIME = new Set<string>([
   'image/bmp',
   'image/tiff',
   'video/mp4',
+  // DCC accepts these two as well (a phone records .mov), so a file DCC took is a file the engine takes.
+  'video/quicktime',
+  'video/webm',
   'audio/mpeg',
   'audio/mp4',
   'audio/wav',
