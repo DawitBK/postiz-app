@@ -14,6 +14,7 @@ import {
   XActions,
   YoutubeActions,
 } from './other.actions';
+import { BlueskyActions, BlueskySession } from './bluesky.actions';
 import { PracticeActions } from './practice.actions';
 
 const target = (over: Partial<InboxReplyTarget> = {}): InboxReplyTarget => ({
@@ -227,5 +228,61 @@ describe('the practice network', () => {
     await actions.blockAuthor(ctx, target());
     await actions.removePost(ctx, 'P-9');
     stub.assertDone();
+  });
+});
+
+describe('Bluesky', () => {
+  const DETAILS = JSON.stringify({ service: 'https://bsky.social', identifier: 'dawitbk.bsky.social', password: 'app-password' });
+  const POST = 'at://did:plc:abc/app.bsky.feed.post/3kxyz';
+  const decrypt = (cipher: string) => {
+    if (cipher !== 'cipher') throw new Error('bad cipher');
+    return DETAILS;
+  };
+  const session = (log: string[], loginFails = false): BlueskySession => ({
+    login: async (credentials) => {
+      log.push(`login ${credentials.identifier}/${credentials.password}`);
+      if (loginFails) throw new Error('bad password');
+    },
+    deletePost: async (uri) => {
+      log.push(`delete ${uri}`);
+    },
+  });
+  const ctx = (details: string | null) => ({ ...channel(fetch), identifier: 'bluesky', customInstanceDetails: details });
+
+  it('is registered for the bluesky channel type and offers to take a post down', () => {
+    expect(actionsFor('bluesky')).toBeInstanceOf(BlueskyActions);
+    const support = actionsFor('bluesky')!.support();
+    expect(support.removePost.supported).toBe(true);
+    expect(support.hideComment.supported).toBe(false);
+  });
+
+  it('signs in with the saved details and deletes the post by its address', async () => {
+    const log: string[] = [];
+    const seen: string[] = [];
+    const actions = new BlueskyActions({
+      decrypt,
+      createSession: (service) => {
+        seen.push(service);
+        return session(log);
+      },
+    });
+    await actions.removePost(ctx('cipher'), POST);
+    expect(seen).toEqual(['https://bsky.social']);
+    expect(log).toEqual(['login dawitbk.bsky.social/app-password', `delete ${POST}`]);
+  });
+
+  it('refuses without saved sign-in details, and for an id that is not a Bluesky address, and deletes nothing', async () => {
+    const log: string[] = [];
+    const actions = new BlueskyActions({ decrypt, createSession: () => session(log) });
+    await expect(actions.removePost(ctx(null), POST)).rejects.toThrow('no saved sign-in');
+    await expect(actions.removePost(ctx('cipher'), 'https://bsky.app/x')).rejects.toThrow('not a Bluesky post address');
+    expect(log).toEqual([]);
+  });
+
+  it('does not delete when the sign-in is refused, and says so', async () => {
+    const log: string[] = [];
+    const actions = new BlueskyActions({ decrypt, createSession: () => session(log, true) });
+    await expect(actions.removePost(ctx('cipher'), POST)).rejects.toThrow('bad password');
+    expect(log).toEqual(['login dawitbk.bsky.social/app-password']);
   });
 });

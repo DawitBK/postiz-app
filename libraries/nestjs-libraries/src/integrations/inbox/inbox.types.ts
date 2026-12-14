@@ -17,6 +17,11 @@ export interface InboxChannelContext {
   profile?: string | null;
   /** The channel's access token. For X this is `oauthToken:oauthTokenSecret`, as Postiz stores it. */
   accessToken: string;
+  /**
+   * The encrypted sign-in details of channels that have no OAuth token (`Integration.customInstanceDetails`; Bluesky keeps the account's
+   * service, handle and app password here). Only the actions of such a network open it.
+   */
+  customInstanceDetails?: string | null;
   /** Injected in tests. Production uses the global `fetch`. */
   fetchImpl?: typeof fetch;
 }

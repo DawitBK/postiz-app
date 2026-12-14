@@ -1,4 +1,6 @@
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { NetworkActions } from './actions.types';
+import { BlueskyActions } from './bluesky.actions';
 import { FacebookActions, InstagramActions } from './meta.actions';
 import {
   LinkedinActions,
@@ -20,6 +22,7 @@ export const realNetworkActions: NetworkActions[] = [
   new YoutubeActions(),
   new TiktokActions(),
   new XActions(),
+  new BlueskyActions({ decrypt: (cipher) => AuthService.fixedDecryption(cipher) }),
 ];
 
 /** The implementations in use; the practice network's exists only when POSTIZ_PRACTICE_NETWORK=true, like its channel type. */
