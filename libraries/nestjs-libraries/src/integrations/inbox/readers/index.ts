@@ -1,4 +1,6 @@
+import { blueskyConnections } from '../bluesky.connections';
 import { InboxReader } from '../inbox.types';
+import { BlueskyInboxReader } from './bluesky.inbox';
 import { FacebookInboxReader } from './facebook.inbox';
 import { InstagramInboxReader } from './instagram.inbox';
 import { LinkedinInboxReader, LinkedinMemberInboxReader } from './linkedin.inbox';
@@ -19,6 +21,7 @@ export const realNetworkInboxReaders: InboxReader[] = [
   new YoutubeInboxReader(),
   new TiktokInboxReader(),
   new XInboxReader(),
+  new BlueskyInboxReader(blueskyConnections),
 ];
 
 /**

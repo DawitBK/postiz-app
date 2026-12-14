@@ -1,75 +1,88 @@
-import { BskyAgent } from '@atproto/api';
+import { BlueskyConnections } from '../inbox/bluesky.session';
 import {
   InboxChannelContext,
   InboxNotSupportedError,
   InboxReplyTarget,
-} from '@gitroom/nestjs-libraries/integrations/inbox/inbox.types';
+} from '../inbox/inbox.types';
 import { ActionSupport, NetworkActions } from './actions.types';
 
-/** What the engine needs of a Bluesky session: sign in, then delete one of the account's own posts. */
-export interface BlueskySession {
-  login(credentials: { identifier: string; password: string }): Promise<unknown>;
-  deletePost(uri: string): Promise<unknown>;
-}
+const NO_DELETE =
+  'Bluesky does not let an account delete other people’s replies. Hide the reply instead, or block the person.';
 
-export interface BlueskyActionsOptions {
-  /**
-   * Opens the cipher text Postiz stores in `Integration.customInstanceDetails` (service, identifier and app password of the account).
-   * The registry passes Postiz's own `AuthService.fixedDecryption`; this module stays free of Postiz imports so it is tested on its own.
-   */
-  decrypt: (cipher: string) => string;
-  /** Fixed sessions for tests. Production opens a `BskyAgent` against the account's own service. */
-  createSession?: (service: string) => BlueskySession;
-}
-
-const NOT_YET =
-  'The engine does not do this on Bluesky yet. Do it in the Bluesky app.';
+const THREADGATE = 'app.bsky.feed.threadgate';
 
 /**
- * Bluesky (AT Protocol). A Bluesky channel signs in with the account's service address, handle and app password, kept encrypted on
- * the channel; there is no OAuth token, so `ctx.accessToken` is not used. The network's own id of a post is its `at://` address
- * (`Post.releaseId`), which is exactly what `deletePost` takes. Deleting a record that is already gone is not an error on Bluesky.
+ * Bluesky (AT Protocol). Sessions come from `BlueskyConnections` (the channel's saved service, handle and app password; there is no OAuth
+ * token, so `ctx.accessToken` is not used). The network's own id of a post is its `at://` address (`Post.releaseId`).
+ *
+ * - Take a post down: delete the post record. Deleting a record that is already gone is not an error on Bluesky.
+ * - Hide a reply: add it to `hiddenReplies` of the thread gate of the account's own post (the gate record has the post's own key). An
+ *   existing gate keeps who may reply and which replies were already hidden; without a gate everyone may reply, as before.
+ * - Block: a `graph.block` record for the person's DID.
+ * - Delete a comment: not offered. Bluesky only deletes an account's own posts.
  */
 export class BlueskyActions implements NetworkActions {
   readonly identifiers = ['bluesky'] as const;
 
-  constructor(private readonly options: BlueskyActionsOptions) {}
+  constructor(private readonly connections: BlueskyConnections) {}
 
   support(): ActionSupport {
-    const not = { supported: false, reason: NOT_YET } as const;
     return {
-      hideComment: not,
-      deleteComment: not,
-      blockAuthor: not,
+      hideComment: {
+        supported: true,
+        note: 'Hides the reply under the post (Bluesky calls it a hidden reply). The reply stays on its author’s own profile.',
+      },
+      deleteComment: { supported: false, reason: NO_DELETE },
+      blockAuthor: {
+        supported: true,
+        note: 'Blocks the person from the account: they can no longer reply to it or follow it.',
+      },
       removePost: { supported: true, note: 'Deletes the post from the account.' },
     };
   }
 
-  async hideComment(): Promise<void> {
-    throw new InboxNotSupportedError(NOT_YET);
+  async hideComment(ctx: InboxChannelContext, target: InboxReplyTarget): Promise<void> {
+    const postUri = target.networkPostId;
+    if (!postUri?.startsWith('at://') || !target.networkId.startsWith('at://')) {
+      throw new Error('That is not a Bluesky reply address, so it cannot be hidden here.');
+    }
+    const rkey = postUri.split('/').pop() as string;
+    await this.connections.run(ctx, async (session) => {
+      const gate = (await session.getRecord(THREADGATE, rkey)) ?? {
+        $type: THREADGATE,
+        post: postUri,
+        createdAt: new Date().toISOString(),
+      };
+      const hidden = Array.isArray(gate.hiddenReplies) ? (gate.hiddenReplies as string[]) : [];
+      if (hidden.includes(target.networkId)) return; // already hidden
+      await session.putRecord(THREADGATE, rkey, {
+        ...gate,
+        $type: THREADGATE,
+        post: postUri,
+        hiddenReplies: [...hidden, target.networkId],
+      });
+    });
   }
 
   async deleteComment(): Promise<void> {
-    throw new InboxNotSupportedError(NOT_YET);
+    throw new InboxNotSupportedError(NO_DELETE);
   }
 
-  async blockAuthor(_ctx: InboxChannelContext, _target: InboxReplyTarget): Promise<void> {
-    throw new InboxNotSupportedError(NOT_YET);
+  async blockAuthor(ctx: InboxChannelContext, target: InboxReplyTarget): Promise<void> {
+    if (!target.authorId?.startsWith('did:')) {
+      throw new Error('The engine does not know who wrote this reply, so it cannot block them.');
+    }
+    const did = target.authorId;
+    await this.connections.run(ctx, async (session) => {
+      if (did === session.did) throw new Error('That reply was written by the account itself; it will not block itself.');
+      await session.block(did);
+    });
   }
 
   async removePost(ctx: InboxChannelContext, networkPostId: string): Promise<void> {
     if (!networkPostId.startsWith('at://')) {
       throw new Error('That is not a Bluesky post address, so it cannot be deleted here.');
     }
-    if (!ctx.customInstanceDetails) {
-      throw new Error('This Bluesky channel has no saved sign-in, so the engine cannot delete a post for it.');
-    }
-    const { service, identifier, password } = JSON.parse(
-      this.options.decrypt(ctx.customInstanceDetails)
-    ) as { service: string; identifier: string; password: string };
-    const session =
-      this.options.createSession?.(service) ?? (new BskyAgent({ service }) as unknown as BlueskySession);
-    await session.login({ identifier, password });
-    await session.deletePost(networkPostId);
+    await this.connections.run(ctx, (session) => session.deletePost(networkPostId));
   }
 }
