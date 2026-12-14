@@ -64,6 +64,7 @@ const SESSION_MS = 20 * 60 * 1000;
  */
 export class BlueskyConnections {
   private readonly sessions = new Map<string, { session: BlueskySession; at: number }>();
+  private readonly signingIn = new Map<string, Promise<BlueskySession>>();
 
   constructor(private readonly options: BlueskyConnectionsOptions) {}
 
@@ -80,15 +81,22 @@ export class BlueskyConnections {
     const now = (this.options.now ?? Date.now)();
     const kept = this.sessions.get(key);
     if (!fresh && kept && now - kept.at < SESSION_MS) return kept.session;
-    const session = this.options.createSession?.(login.service) ?? openBlueskySession(login.service);
-    try {
-      await session.login({ identifier: login.identifier, password: login.password });
-    } catch (error) {
-      this.sessions.delete(key);
-      throw toInboxError(error);
-    }
-    this.sessions.set(key, { session, at: now });
-    return session;
+    // Several calls at the same moment (posts are read a few at a time) share one sign-in instead of each making their own.
+    const pending = this.signingIn.get(key);
+    if (pending) return pending;
+    const signIn = (async () => {
+      const session = this.options.createSession?.(login.service) ?? openBlueskySession(login.service);
+      try {
+        await session.login({ identifier: login.identifier, password: login.password });
+      } catch (error) {
+        this.sessions.delete(key);
+        throw toInboxError(error);
+      }
+      this.sessions.set(key, { session, at: now });
+      return session;
+    })().finally(() => this.signingIn.delete(key));
+    this.signingIn.set(key, signIn);
+    return signIn;
   }
 
   /** Runs one call as the channel's account. A refused session is replaced once; any other failure is passed on as it is. */

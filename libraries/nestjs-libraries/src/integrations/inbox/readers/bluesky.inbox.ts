@@ -12,6 +12,8 @@ import { isOnOrAfter, parseDate } from './shared';
 
 /** Replies are read this many levels down under each of the account's posts. */
 const THREAD_DEPTH = 6;
+/** How many posts are read from Bluesky at the same time. */
+const READ_AT_ONCE = 5;
 
 const NO_MESSAGES =
   'Bluesky direct messages go through a separate chat service that the engine does not read yet. Use the Bluesky app.';
@@ -41,13 +43,25 @@ export class BlueskyInboxReader implements InboxReader {
     posts: InboxPostRef[],
     since: Date | null
   ): Promise<NetworkMessage[]> {
-    const out: NetworkMessage[] = [];
-    for (const post of posts) {
-      if (!post.networkPostId.startsWith('at://')) continue;
-      const root = await this.connections.run(ctx, (session) =>
-        session.getThread(post.networkPostId, THREAD_DEPTH)
+    const readable = posts.filter((post) => post.networkPostId.startsWith('at://'));
+    // Each post is one call to Bluesky (about half a second). A person waiting on the inbox, or on "hide" (which finds the reply again over
+    // the last 90 days of posts), must not wait for them one after the other: a few at a time, results kept in the order of the posts.
+    const threads: Array<BlueskyThreadNode | null> = [];
+    for (let i = 0; i < readable.length; i += READ_AT_ONCE) {
+      threads.push(
+        ...(await Promise.all(
+          readable
+            .slice(i, i + READ_AT_ONCE)
+            .map((post) =>
+              this.connections.run(ctx, (session) => session.getThread(post.networkPostId, THREAD_DEPTH))
+            )
+        ))
       );
-      if (!root) continue; // the post was deleted on Bluesky
+    }
+    const out: NetworkMessage[] = [];
+    readable.forEach((post, index) => {
+      const root = threads[index];
+      if (!root) return; // the post was deleted on Bluesky
       const walk = (node: BlueskyThreadNode) => {
         for (const reply of node.replies) {
           const receivedAt = parseDate(reply.createdAt);
@@ -71,7 +85,7 @@ export class BlueskyInboxReader implements InboxReader {
         }
       };
       walk(root);
-    }
+    });
     return out;
   }
 

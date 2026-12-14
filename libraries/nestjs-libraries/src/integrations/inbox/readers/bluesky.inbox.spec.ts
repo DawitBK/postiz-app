@@ -93,6 +93,44 @@ describe('Bluesky inbox', () => {
     expect(all.find((m) => m.networkId.endsWith('/c2'))!.authorName).toBe('someone.bsky.social');
   });
 
+  it('reads many posts a few at a time, never more than five at once, and keeps the order of the posts', async () => {
+    let running = 0;
+    let most = 0;
+    const slow = (uri: string) => `at://did:plc:me/app.bsky.feed.post/${uri}`;
+    const session: BlueskySession = {
+      did: ME,
+      login: async () => {},
+      deletePost: async () => {},
+      getThread: async (uri) => {
+        running++;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        return node({
+          uri,
+          cid: 'c',
+          authorDid: ME,
+          replies: [node({ uri: `${uri}/reply`, cid: 'r', text: uri, parentUri: uri })],
+        });
+      },
+      reply: async () => ({ uri: 'x' }),
+      getRecord: async () => null,
+      putRecord: async () => {},
+      block: async () => {},
+    };
+    const reader = new BlueskyInboxReader(
+      new BlueskyConnections({
+        decrypt: () => JSON.stringify({ service: 's', identifier: 'i', password: 'p' }),
+        createSession: () => session,
+      })
+    );
+    const uris = Array.from({ length: 23 }, (_, i) => slow(`p${i}`));
+    const out = await reader.listComments(ctx, uris.map(ref), null);
+    expect(out.map((m) => m.text)).toEqual(uris);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(5);
+  });
+
   it('skips a post that is gone from Bluesky and an id that is not a Bluesky address', async () => {
     const log: string[] = [];
     const out = await make(log).listComments(ctx, [ref('at://did:plc:me/app.bsky.feed.post/gone'), ref('12345')], null);
