@@ -14,7 +14,8 @@ import {
   XActions,
   YoutubeActions,
 } from './other.actions';
-import { BlueskyActions, BlueskySession } from './bluesky.actions';
+import { BlueskyActions } from './bluesky.actions';
+import { BlueskyConnections, BlueskySession } from '../inbox/bluesky.session';
 import { PracticeActions } from './practice.actions';
 
 const target = (over: Partial<InboxReplyTarget> = {}): InboxReplyTarget => ({
@@ -234,46 +235,56 @@ describe('the practice network', () => {
 describe('Bluesky', () => {
   const DETAILS = JSON.stringify({ service: 'https://bsky.social', identifier: 'dawitbk.bsky.social', password: 'app-password' });
   const POST = 'at://did:plc:abc/app.bsky.feed.post/3kxyz';
+  const REPLY = 'at://did:plc:other/app.bsky.feed.post/3kreply';
   const decrypt = (cipher: string) => {
     if (cipher !== 'cipher') throw new Error('bad cipher');
     return DETAILS;
   };
-  const session = (log: string[], loginFails = false): BlueskySession => ({
+  /** A session that logs what it is asked to do and keeps its records in memory. */
+  const session = (log: string[], options: { loginFails?: boolean; records?: Record<string, Record<string, unknown>> } = {}): BlueskySession => ({
+    did: 'did:plc:abc',
     login: async (credentials) => {
       log.push(`login ${credentials.identifier}/${credentials.password}`);
-      if (loginFails) throw new Error('bad password');
+      if (options.loginFails) throw new Error('bad password');
     },
     deletePost: async (uri) => {
       log.push(`delete ${uri}`);
     },
+    getThread: async () => null,
+    reply: async () => ({ uri: 'at://x' }),
+    getRecord: async (collection, rkey) => options.records?.[`${collection}/${rkey}`] ?? null,
+    putRecord: async (collection, rkey, record) => {
+      log.push(`put ${collection}/${rkey} ${JSON.stringify(record)}`);
+      if (options.records) options.records[`${collection}/${rkey}`] = record;
+    },
+    block: async (did) => {
+      log.push(`block ${did}`);
+    },
   });
+  const make = (log: string[], options: Parameters<typeof session>[1] = {}) =>
+    new BlueskyActions(new BlueskyConnections({ decrypt, createSession: () => session(log, options) }));
   const ctx = (details: string | null) => ({ ...channel(fetch), identifier: 'bluesky', customInstanceDetails: details });
+  const comment = (over: Partial<InboxReplyTarget> = {}) =>
+    target({ networkId: REPLY, networkPostId: POST, authorId: 'did:plc:other', ...over });
 
-  it('is registered for the bluesky channel type and offers to take a post down', () => {
+  it('is registered for the bluesky channel type and offers what Bluesky allows', () => {
     expect(actionsFor('bluesky')).toBeInstanceOf(BlueskyActions);
     const support = actionsFor('bluesky')!.support();
     expect(support.removePost.supported).toBe(true);
-    expect(support.hideComment.supported).toBe(false);
+    expect(support.hideComment.supported).toBe(true);
+    expect(support.blockAuthor.supported).toBe(true);
+    expect(support.deleteComment).toMatchObject({ supported: false });
   });
 
   it('signs in with the saved details and deletes the post by its address', async () => {
     const log: string[] = [];
-    const seen: string[] = [];
-    const actions = new BlueskyActions({
-      decrypt,
-      createSession: (service) => {
-        seen.push(service);
-        return session(log);
-      },
-    });
-    await actions.removePost(ctx('cipher'), POST);
-    expect(seen).toEqual(['https://bsky.social']);
+    await make(log).removePost(ctx('cipher'), POST);
     expect(log).toEqual(['login dawitbk.bsky.social/app-password', `delete ${POST}`]);
   });
 
   it('refuses without saved sign-in details, and for an id that is not a Bluesky address, and deletes nothing', async () => {
     const log: string[] = [];
-    const actions = new BlueskyActions({ decrypt, createSession: () => session(log) });
+    const actions = make(log);
     await expect(actions.removePost(ctx(null), POST)).rejects.toThrow('no saved sign-in');
     await expect(actions.removePost(ctx('cipher'), 'https://bsky.app/x')).rejects.toThrow('not a Bluesky post address');
     expect(log).toEqual([]);
@@ -281,8 +292,83 @@ describe('Bluesky', () => {
 
   it('does not delete when the sign-in is refused, and says so', async () => {
     const log: string[] = [];
-    const actions = new BlueskyActions({ decrypt, createSession: () => session(log, true) });
-    await expect(actions.removePost(ctx('cipher'), POST)).rejects.toThrow('bad password');
+    await expect(make(log, { loginFails: true }).removePost(ctx('cipher'), POST)).rejects.toThrow('bad password');
     expect(log).toEqual(['login dawitbk.bsky.social/app-password']);
+  });
+
+  it('hides a reply by adding it to the thread gate of the post, which has the post’s own key', async () => {
+    const log: string[] = [];
+    await make(log).hideComment(ctx('cipher'), comment());
+    expect(log[1]).toContain('put app.bsky.feed.threadgate/3kxyz');
+    const record = JSON.parse(log[1].split(' ').slice(2).join(' '));
+    expect(record).toMatchObject({ $type: 'app.bsky.feed.threadgate', post: POST, hiddenReplies: [REPLY] });
+    expect(record.allow).toBeUndefined();
+  });
+
+  it('keeps who may reply and the replies already hidden when the post already has a thread gate, and does not hide twice', async () => {
+    const log: string[] = [];
+    const records = {
+      'app.bsky.feed.threadgate/3kxyz': {
+        $type: 'app.bsky.feed.threadgate',
+        post: POST,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        allow: [{ $type: 'app.bsky.feed.threadgate#mentionRule' }],
+        hiddenReplies: ['at://did:plc:z/app.bsky.feed.post/old'],
+      },
+    };
+    const actions = make(log, { records });
+    await actions.hideComment(ctx('cipher'), comment());
+    const saved = records['app.bsky.feed.threadgate/3kxyz'] as any;
+    expect(saved.allow).toEqual([{ $type: 'app.bsky.feed.threadgate#mentionRule' }]);
+    expect(saved.hiddenReplies).toEqual(['at://did:plc:z/app.bsky.feed.post/old', REPLY]);
+    const writes = log.filter((l) => l.startsWith('put')).length;
+    await actions.hideComment(ctx('cipher'), comment());
+    expect(log.filter((l) => l.startsWith('put')).length).toBe(writes);
+  });
+
+  it('blocks the person by their DID, and never itself or someone it cannot identify', async () => {
+    const log: string[] = [];
+    const actions = make(log);
+    await actions.blockAuthor(ctx('cipher'), comment());
+    expect(log).toContain('block did:plc:other');
+    await expect(actions.blockAuthor(ctx('cipher'), comment({ authorId: 'did:plc:abc' }))).rejects.toThrow('block itself');
+    await expect(actions.blockAuthor(ctx('cipher'), comment({ authorId: null }))).rejects.toThrow('does not know who wrote');
+    expect(log.filter((l) => l.startsWith('block')).length).toBe(1);
+  });
+
+  it('says plainly that other people’s replies cannot be deleted', async () => {
+    await expect(make([]).deleteComment()).rejects.toBeInstanceOf(InboxNotSupportedError);
+  });
+
+  it('signs in again once when Bluesky no longer accepts the session, and not more than once', async () => {
+    const log: string[] = [];
+    let first = true;
+    const connections = new BlueskyConnections({
+      decrypt,
+      createSession: () => {
+        const base = session(log);
+        return {
+          ...base,
+          deletePost: async (uri) => {
+            if (first) {
+              first = false;
+              throw Object.assign(new Error('expired'), { status: 400, error: 'ExpiredToken' });
+            }
+            log.push(`delete ${uri}`);
+          },
+        };
+      },
+    });
+    await new BlueskyActions(connections).removePost(ctx('cipher'), POST);
+    expect(log.filter((l) => l.startsWith('login')).length).toBe(2);
+    expect(log).toContain(`delete ${POST}`);
+  });
+
+  it('keeps the signed-in session for a while instead of signing in for every call', async () => {
+    const log: string[] = [];
+    const actions = make(log);
+    await actions.removePost(ctx('cipher'), POST);
+    await actions.removePost(ctx('cipher'), POST);
+    expect(log.filter((l) => l.startsWith('login')).length).toBe(1);
   });
 });
