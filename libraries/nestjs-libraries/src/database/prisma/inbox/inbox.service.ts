@@ -79,12 +79,14 @@ export class InboxService {
     internalId: string;
     profile: string | null;
     token: string;
+    customInstanceDetails?: string | null;
   }): InboxChannelContext {
     return {
       identifier: integration.providerIdentifier,
       accountId: integration.internalId,
       profile: integration.profile,
       accessToken: integration.token,
+      customInstanceDetails: integration.customInstanceDetails ?? null,
     };
   }
 
