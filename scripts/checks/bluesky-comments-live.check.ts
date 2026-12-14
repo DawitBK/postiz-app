@@ -126,8 +126,25 @@ async function main() {
     for (const uri of [...made].reverse()) {
       await actions.removePost(ctx, uri).catch((e: Error) => console.error(`Could not delete ${uri}: ${e.message}`));
     }
-    const left = await agent.getAuthorFeed({ actor: did, limit: 30 });
-    const stillThere = left.data.feed.filter((f) => created.includes(f.post.uri)).length;
+    // Ask the account's own record store, not the public feed: the feed is a cache that lags behind a delete by a few seconds.
+    let stillThere = 0;
+    for (const uri of created) {
+      const [, , repo, collection, rkey] = uri.split('/');
+      const found = await agent.com.atproto.repo.getRecord({ repo, collection, rkey }).then(
+        () => true,
+        (e: { error?: string }) => (e?.error === 'RecordNotFound' ? false : true)
+      );
+      if (found) stillThere++;
+    }
+    const gateLeft = rootKey
+      ? await agent.com.atproto.repo
+          .getRecord({ repo: did, collection: 'app.bsky.feed.threadgate', rkey: rootKey })
+          .then(
+            () => 1,
+            (e: { error?: string }) => (e?.error === 'RecordNotFound' ? 0 : 1)
+          )
+      : 0;
+    stillThere += gateLeft;
     check(stillThere === 0, 'nothing this check made is left on the account', `${stillThere} left`);
   }
   console.log(failed === 0 ? 'ALL PASSED' : `${failed} FAILED`);
