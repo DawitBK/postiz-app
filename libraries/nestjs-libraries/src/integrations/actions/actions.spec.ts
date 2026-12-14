@@ -364,6 +364,14 @@ describe('Bluesky', () => {
     expect(log).toContain(`delete ${POST}`);
   });
 
+  it('signs in once when several calls arrive at the same moment', async () => {
+    const log: string[] = [];
+    const actions = make(log);
+    await Promise.all([1, 2, 3, 4, 5].map(() => actions.removePost(ctx('cipher'), POST)));
+    expect(log.filter((l) => l.startsWith('login')).length).toBe(1);
+    expect(log.filter((l) => l.startsWith('delete')).length).toBe(5);
+  });
+
   it('keeps the signed-in session for a while instead of signing in for every call', async () => {
     const log: string[] = [];
     const actions = make(log);
