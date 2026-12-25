@@ -5,7 +5,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/inbox/inbox.types';
 import { inboxRequest } from '@gitroom/nestjs-libraries/integrations/inbox/inbox.http';
 import { jsonRequest } from '@gitroom/nestjs-libraries/integrations/inbox/readers/shared';
-import { LINKEDIN_API_VERSION } from '@gitroom/nestjs-libraries/integrations/inbox/readers/linkedin.inbox';
+import { LINKEDIN_API_VERSION } from '@gitroom/nestjs-libraries/integrations/social/linkedin.version';
 import {
   OAuth1Credentials,
   signOAuth1,
