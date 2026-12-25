@@ -9,10 +9,9 @@ import {
   InboxSupport,
   NetworkMessage,
 } from '../inbox.types';
+import { LINKEDIN_API_VERSION } from '../../social/linkedin.version';
 import { isOnOrAfter, jsonRequest, paginate, parseDate } from './shared';
 
-/** The version header the fork's LinkedIn provider sends on its other calls. */
-export const LINKEDIN_API_VERSION = '202601';
 const LINKEDIN_REST = 'https://api.linkedin.com/rest';
 const PAGE_SIZE = 50;
 /** Replies are one call per comment that has any: never more than this many per read. */

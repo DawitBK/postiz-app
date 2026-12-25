@@ -17,6 +17,7 @@ import {
 import { BlueskyActions } from './bluesky.actions';
 import { BlueskyConnections, BlueskySession } from '../inbox/bluesky.session';
 import { PracticeActions } from './practice.actions';
+import { LINKEDIN_API_VERSION } from '../social/linkedin.version';
 
 const target = (over: Partial<InboxReplyTarget> = {}): InboxReplyTarget => ({
   networkId: 'C-1',
@@ -127,7 +128,7 @@ describe('LinkedIn', () => {
           expect(r.method).toBe('DELETE');
           expect(r.url.pathname).toBe('/rest/socialActions/urn%3Ali%3Aactivity%3A7001/comments/8002');
           expect(r.url.searchParams.get('actor')).toBe('urn:li:organization:ACCOUNT-1');
-          expect(r.headers['linkedin-version']).toMatch(/^\d{6}$/);
+          expect(r.headers['linkedin-version']).toBe(LINKEDIN_API_VERSION);
           expect(r.headers.authorization).toBe('Bearer tok-secret');
         },
         text: '',
