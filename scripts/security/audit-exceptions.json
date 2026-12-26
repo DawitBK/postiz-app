@@ -1,0 +1,23 @@
+[
+  {
+    "id": "GHSA-wp8c-jm64-5g84",
+    "package": "parse5",
+    "version": "7.3.0",
+    "reason": "Not reachable on the server: outside web pages are read with fetch().text() (autopost.service.ts loadUrl), which cannot produce the two lone surrogates the flaw needs. The browser chat display was not traced. No fix in parse5 7; hast-util-raw loses text on parse5 8.",
+    "reviewBy": "2027-03-26"
+  },
+  {
+    "id": "GHSA-42h4-gpjh-8xhf",
+    "package": "domutils",
+    "version": "3.2.2",
+    "reason": "Not reachable: no engine code or loaded library calls removeSubsets (no cheerio or css-select search). No fix in domutils 3; css-select 5 and cheerio 1.2.0 do not work with domutils 4.",
+    "reviewBy": "2027-03-26"
+  },
+  {
+    "id": "GHSA-67qx-9g9r-35qr",
+    "package": "domutils",
+    "version": "3.2.2",
+    "reason": "Not reachable: no engine code calls getFeed or parseFeed; RSS is read with rss-parser. No fix in domutils 3; css-select 5 and cheerio 1.2.0 do not work with domutils 4.",
+    "reviewBy": "2027-03-26"
+  }
+]
