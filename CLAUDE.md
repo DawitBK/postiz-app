@@ -20,7 +20,7 @@ Practice network provider, unified inbox readers, engine-administrator sign-in t
 | Our specs | `pnpm test` |
 | Build everything the image runs (also the type-check) | `pnpm run build` |
 | Secrets scan | `node scripts/security/scan-secrets.mjs` |
-| Audit | `pnpm audit --prod --audit-level=high` (must be clean) |
+| Audit | `node scripts/security/audit.mjs` (must pass; accepted findings and their review dates: `scripts/security/audit-exceptions.json`) |
 | Build the image | `docker build -f Dockerfile.dev --build-arg NEXT_PUBLIC_VERSION=<tag> -t dcc-postiz:<tag> .` |
 
 CI (`.github/workflows/ci.yml`) runs on every pull request: job `verify` (frozen install, specs, build) and job `security` (audit and secrets). A change is not done until both are green. A merged change is then pinned in DCC (`operational-engine/ENGINE-PIN`) by a DCC pull request.
