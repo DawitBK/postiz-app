@@ -21,6 +21,27 @@ const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 const frontendURL = process.env.FRONTEND_URL || 'http://localhost:5000';
 const mediaStorage = process.env.STORAGE_PROVIDER || 'local';
 
+// True when a send may have reached Telegram but its answer did not come back:
+// the connection broke, the answer was cut off or was not Telegram's JSON (a
+// gateway page), or Telegram itself answered 5xx. Not true when Telegram
+// answered with a refusal (it did not send), nor when the request never left
+// this machine (no connection made, no token).
+export const telegramAnswerLost = (error: any): boolean => {
+  const code = error?.code;
+  if (code === 'ETELEGRAM') {
+    return Number(error?.response?.body?.error_code) >= 500;
+  }
+  if (code === 'EPARSE') {
+    return true;
+  }
+  if (code === 'EFATAL') {
+    return !/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|token not provided/i.test(
+      String(error?.message || '')
+    );
+  }
+  return false;
+};
+
 export class TelegramProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 3; // Telegram has moderate bot API limits
   identifier = 'telegram';
@@ -204,6 +225,18 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
           description === 'failed to get HTTP URL content'
             ? 'Telegram could not download your media file, please check the file and try again'
             : `Telegram rejected the post: ${description}`
+        );
+      }
+      if (telegramAnswerLost(error)) {
+        // Telegram's Bot API has no way to ask "did my last send arrive?" and
+        // no idempotency key, so when the answer is lost the message may
+        // already be in the channel. Sending again would put out a second
+        // copy: stop and tell the user instead.
+        throw new BadBody(
+          'telegram-error',
+          '{}',
+          Buffer.from('{}'),
+          'Telegram may have already published this post, please check your channel before posting again to avoid duplicates'
         );
       }
       throw error;
