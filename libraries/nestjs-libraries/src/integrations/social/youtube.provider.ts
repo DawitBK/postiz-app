@@ -25,6 +25,7 @@ import { createReadStream, statSync } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { fetchMedia } from '@gitroom/nestjs-libraries/integrations/own.upload';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
 const clientAndYoutube = () => {
@@ -466,11 +467,14 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       // so content-length matches the bytes a later GET actually streams
       // (fetch transparently decompresses encoded bodies).
       setHeartbeatDetails(`youtube: media size ${stripQuery(path)}`);
-      const head = await fetch(path, {
-        method: 'HEAD',
-        headers: { 'accept-encoding': 'identity' },
-        dispatcher: getSsrfSafeDispatcher(),
-      } as any);
+      // An own upload is answered from the disk (see own.upload.ts), exactly as the other providers do: on a host where
+      // FRONTEND_URL is a loopback or private address the engine cannot fetch its own address, and every video would fail.
+      const head = await fetchMedia(
+        path,
+        { method: 'HEAD', headers: { 'accept-encoding': 'identity' } },
+        (address, init) =>
+          fetch(address, { ...init, dispatcher: getSsrfSafeDispatcher() } as any)
+      );
       const length = head.headers.get('content-length');
       if (!length) {
         throw new BadBody(
@@ -497,13 +501,17 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       setHeartbeatDetails(
         `youtube: read media ${start}-${end} ${stripQuery(path)}`
       );
-      const response = await fetch(path, {
-        headers: {
-          Range: `bytes=${start}-${end}`,
-          'accept-encoding': 'identity',
+      const response = await fetchMedia(
+        path,
+        {
+          headers: {
+            Range: `bytes=${start}-${end}`,
+            'accept-encoding': 'identity',
+          },
         },
-        dispatcher: getSsrfSafeDispatcher(),
-      } as any);
+        (address, init) =>
+          fetch(address, { ...init, dispatcher: getSsrfSafeDispatcher() } as any)
+      );
 
       // A store that ignores Range (200 with the full file) or answers with an
       // error page would corrupt the upload at this offset.
