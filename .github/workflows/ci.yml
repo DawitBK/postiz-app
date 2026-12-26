@@ -50,5 +50,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # The secret scan first, so that a red audit never hides its result.
       - run: node scripts/security/scan-secrets.mjs
-      # Fails on high or critical advisories in anything that ships.
-      - run: pnpm audit --prod --audit-level=high
+      # Fails on high or critical advisories in anything that ships, except the ones named, with a review date, in
+      # scripts/security/audit-exceptions.json. The test first proves that the gate still refuses everything else.
+      - run: node --test scripts/security/audit.test.mjs
+      - run: node scripts/security/audit.mjs
