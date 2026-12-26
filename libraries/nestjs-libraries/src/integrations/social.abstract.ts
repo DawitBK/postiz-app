@@ -615,6 +615,13 @@ export abstract class SocialAbstract {
       return request;
     }
 
+    // A request that carries an Idempotency-Key can be sent again without being done twice: the platform answers the
+    // second one with the first one's result. A gateway answer (502, 503, 504) says nothing about whether the platform
+    // did the work, so for such a request it is a reason to ask again, not to give up on a post that may already be out.
+    const repeatable =
+      !!new Headers(options.headers as any).get('idempotency-key') &&
+      [502, 503, 504].includes(request.status);
+
     let json = '{}';
     try {
       json = await request.text();
@@ -632,6 +639,7 @@ export abstract class SocialAbstract {
 
     if (
       request.status === 429 ||
+      repeatable ||
       (request.status === 500 && !handleError) ||
       json.includes('rate_limit_exceeded') ||
       json.includes('Rate limit')
