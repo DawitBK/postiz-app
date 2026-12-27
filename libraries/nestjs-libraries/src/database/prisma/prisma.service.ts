@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { toWellFormedDeep } from './well.formed';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -12,6 +13,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         },
       ],
     });
+    // Every query passes here: text the query engine would refuse is repaired first (see well.formed.ts).
+    this.$use((params, next) => next(toWellFormedDeep(params)));
   }
   async onModuleInit() {
     await this.$connect();
