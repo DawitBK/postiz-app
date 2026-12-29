@@ -22,7 +22,7 @@ overrides:
   engine.io-client>ws: ^8.22.0
   request>form-data: ^2.5.6
   viem>ws: ^8.22.0
-  node-forge@<=1.4.0: ^1.4.1
+  node-forge@<1.5.0: ~1.5.0
   zod@<4.6.6: ^4.6.6
   decode-uri-component@<=0.5.0: ^0.5.1
   graphql-scalars@>=1.24.1 <=2.0.0: ^2.0.1
@@ -14359,8 +14359,8 @@ packages:
     resolution: {integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -32150,7 +32150,7 @@ snapshots:
 
   google-p12-pem@4.0.1:
     dependencies:
-      node-forge: 1.4.4
+      node-forge: 1.5.0
     optional: true
 
   googleapis-common@7.2.0:
@@ -35360,7 +35360,7 @@ snapshots:
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
 
-  node-forge@1.4.4:
+  node-forge@1.5.0:
     optional: true
 
   node-gyp-build@4.8.4: {}
