@@ -19,6 +19,7 @@ import { TypedSearchAttributes } from '@temporalio/common';
 import {
   organizationId,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import { fetchPublicText } from '@gitroom/nestjs-libraries/dtos/webhooks/public.fetch';
 const parser = new Parser();
 
 interface WorkflowChannelsState {
@@ -139,7 +140,13 @@ export class AutopostService {
 
   async loadXML(url: string) {
     try {
-      const { items } = await parser.parseURL(url);
+      // not parser.parseURL: it opens any address, and so does each redirect
+      const { items } = await parser.parseString(
+        await fetchPublicText(url, {
+          'User-Agent': 'rss-parser',
+          Accept: 'application/rss+xml',
+        })
+      );
       const findLast = items.reduce(
         (all: any, current: any) => {
           if (dayjs(current.pubDate).isAfter(all.pubDate)) {
@@ -189,7 +196,8 @@ export class AutopostService {
 
   async loadUrl(url: string) {
     try {
-      const loadDom = new JSDOM(await (await fetch(url)).text());
+      // the link was written by whoever publishes the feed
+      const loadDom = new JSDOM(await fetchPublicText(url));
       loadDom.window.document
         .querySelectorAll('script')
         .forEach((s) => s.remove());

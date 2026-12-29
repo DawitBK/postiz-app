@@ -63,6 +63,15 @@ export function isBlockedIp(ip: string): boolean {
 }
 
 export async function isSafePublicHttpsUrl(value: unknown): Promise<boolean> {
+  return isSafePublicUrl(value, ['https:']);
+}
+
+// Same address check for a link that comes out of somebody else's content (an
+// article in a feed), where plain http is still common.
+export async function isSafePublicUrl(
+  value: unknown,
+  protocols: string[] = ['https:', 'http:']
+): Promise<boolean> {
   if (typeof value !== 'string' || !value.trim()) {
     return false;
   }
@@ -74,7 +83,7 @@ export async function isSafePublicHttpsUrl(value: unknown): Promise<boolean> {
     return false;
   }
 
-  if (parsed.protocol !== 'https:') {
+  if (!protocols.includes(parsed.protocol)) {
     return false;
   }
 
