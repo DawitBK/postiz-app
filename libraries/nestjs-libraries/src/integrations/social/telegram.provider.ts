@@ -4,6 +4,7 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import dayjs from 'dayjs';
 import {
@@ -20,6 +21,48 @@ const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 // Added to support local storage posting
 const frontendURL = process.env.FRONTEND_URL || 'http://localhost:5000';
 const mediaStorage = process.env.STORAGE_PROVIDER || 'local';
+
+// The longest one send waits for Telegram's rate limit, all waits together. Well
+// inside the 30 minutes that a publishing activity may take.
+const MAX_RATE_LIMIT_WAIT = 10 * 60;
+
+// Telegram refuses a send over its limit with 429 and says after how many
+// seconds it takes the next one. Nothing was sent, so waiting that long and
+// sending again cannot make a second copy, and an attempt before that fails.
+export const sendWithinRateLimit = async <T>(
+  send: () => Promise<T>,
+  // an earlier part of the same post is already in the channel
+  partlySent = false
+): Promise<T> => {
+  let waited = 0;
+  for (;;) {
+    try {
+      return await send();
+    } catch (error: any) {
+      const body = error?.response?.body;
+      const seconds = Number(body?.parameters?.retry_after);
+      if (
+        error?.code !== 'ETELEGRAM' ||
+        body?.error_code !== 429 ||
+        !(seconds > 0)
+      ) {
+        throw error;
+      }
+      waited += seconds;
+      if (waited > MAX_RATE_LIMIT_WAIT) {
+        throw new BadBody(
+          'telegram-error',
+          JSON.stringify(body),
+          Buffer.from(JSON.stringify(body)),
+          partlySent
+            ? 'Telegram is limiting how often this bot can post, so only the first part of this post was published. Please check your channel before posting again'
+            : 'Telegram is limiting how often this bot can post, so this post was not published. Please try again later'
+        );
+      }
+      await timer(seconds * 1000);
+    }
+  }
+};
 
 // True when a send may have reached Telegram but its answer did not come back:
 // the connection broke, the answer was cut off or was not Telegram's JSON (a
@@ -259,10 +302,14 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
 
     // if there's no media, bot sends a text message only
     if (processedMedia.length === 0) {
-      const response = await telegramBot.sendMessage(accessToken, text, {
-        parse_mode: 'HTML',
-        ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
-      });
+      const response = await sendWithinRateLimit(() =>
+        telegramBot.sendMessage(accessToken, text, {
+          parse_mode: 'HTML',
+          ...(replyToMessageId
+            ? { reply_to_message_id: replyToMessageId }
+            : {}),
+        })
+      );
       messageId = response.message_id;
     }
     // if there's only one media, bot sends the media with the text message as caption
@@ -273,27 +320,28 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
         parse_mode: 'HTML' as const,
         ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
       };
-      const response =
+      const response = await sendWithinRateLimit(() =>
         media.type === 'video'
-          ? await telegramBot.sendVideo(
+          ? telegramBot.sendVideo(
               accessToken,
               media.media,
               options,
               media.fileOptions
             )
           : media.type === 'photo'
-          ? await telegramBot.sendPhoto(
+          ? telegramBot.sendPhoto(
               accessToken,
               media.media,
               options,
               media.fileOptions
             )
-          : await telegramBot.sendDocument(
+          : telegramBot.sendDocument(
               accessToken,
               media.media,
               options,
               media.fileOptions
-            );
+            )
+      );
       messageId = response.message_id;
     }
     // if there are multiple media, bot sends them as a media group - max 10 media per group - with the text as a caption (if there are more than 1 group, the caption will only be sent with the first group)
@@ -307,14 +355,14 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
           parse_mode: 'HTML',
         }));
 
-        const response = await telegramBot.sendMediaGroup(
-          accessToken,
-          mediaGroup as any[],
-          {
-            ...(replyToMessageId && i === 0
-              ? { reply_to_message_id: replyToMessageId }
-              : {}),
-          }
+        const response = await sendWithinRateLimit(
+          () =>
+            telegramBot.sendMediaGroup(accessToken, mediaGroup as any[], {
+              ...(replyToMessageId && i === 0
+                ? { reply_to_message_id: replyToMessageId }
+                : {}),
+            }),
+          i > 0
         );
         if (i === 0) {
           messageId = response[0].message_id;
