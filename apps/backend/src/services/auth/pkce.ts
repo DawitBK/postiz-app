@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'crypto';
 
 /**
- * Kerchanshe change (DCC W-07): PKCE for the generic OAuth sign-in. The Group single sign-on refuses an authorization request without it
+ * Fork change (DCC W-07): PKCE for the generic OAuth sign-in. The Group single sign-on refuses an authorization request without it
  * ("Authorization Server policy requires PKCE"), and the stock provider sends none.
  *
  * The code verifier has to be secret and the same at the start and at the token exchange, but this server keeps no per-login storage.

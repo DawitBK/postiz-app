@@ -3,12 +3,12 @@ import { SSO_NO_ACCESS, ssoAdmission } from './sso-admission';
 describe('ssoAdmission', () => {
   it('admits a verified address, lower-cased and trimmed', () => {
     expect(
-      ssoAdmission({ email: '  Admin@Kerchanshe.com ', emailVerified: true, allowList: undefined })
-    ).toEqual({ ok: true, email: 'admin@kerchanshe.com', message: '' });
+      ssoAdmission({ email: '  Admin@Company.example ', emailVerified: true, allowList: undefined })
+    ).toEqual({ ok: true, email: 'admin@company.example', message: '' });
   });
 
   it.each([false, undefined])('refuses an address the identity provider did not verify (%s)', (verified) => {
-    expect(ssoAdmission({ email: 'admin@kerchanshe.com', emailVerified: verified, allowList: undefined })).toEqual({
+    expect(ssoAdmission({ email: 'admin@company.example', emailVerified: verified, allowList: undefined })).toEqual({
       ok: false,
       email: '',
       message: SSO_NO_ACCESS,
@@ -22,13 +22,13 @@ describe('ssoAdmission', () => {
   });
 
   it('with an allow list, admits only the people on it (any case, spaces around the commas)', () => {
-    const allowList = 'a@kerchanshe.com , B@Kerchanshe.com';
-    expect(ssoAdmission({ email: 'b@kerchanshe.com', emailVerified: true, allowList }).ok).toBe(true);
-    expect(ssoAdmission({ email: 'c@kerchanshe.com', emailVerified: true, allowList }).ok).toBe(false);
+    const allowList = 'a@company.example , B@Company.example';
+    expect(ssoAdmission({ email: 'b@company.example', emailVerified: true, allowList }).ok).toBe(true);
+    expect(ssoAdmission({ email: 'c@company.example', emailVerified: true, allowList }).ok).toBe(false);
   });
 
   it('an empty allow list means no extra restriction', () => {
-    expect(ssoAdmission({ email: 'c@kerchanshe.com', emailVerified: true, allowList: ' , ' }).ok).toBe(true);
+    expect(ssoAdmission({ email: 'c@company.example', emailVerified: true, allowList: ' , ' }).ok).toBe(true);
   });
 
   it('never gives a different reason for a refusal (no way to tell who has an account)', () => {

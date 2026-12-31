@@ -1,5 +1,5 @@
 /**
- * Kerchanshe change (DCC W-07): who may enter the engine through the Group SSO when registration is closed.
+ * Fork change (DCC W-07): who may enter the engine through the Group SSO when registration is closed.
  *
  * Upstream lets the generic OAuth sign-in create a new organisation and user for anybody the identity provider knows,
  * even with DISABLE_REGISTRATION=true. In DCC the engine has a handful of administrators, created by hand, so the SSO

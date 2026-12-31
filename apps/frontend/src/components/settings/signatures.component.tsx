@@ -237,7 +237,7 @@ const AddOrRemoveSignature: FC<{
               }}
               placeholder="Write your signature..."
               autosuggestionsConfig={{
-                textareaPurpose: `Assist me in writing social media signature`,
+                textareaPurpose: `Never add a name, job title, company, number, date or link the user has not written. Assist me in writing social media signature`,
                 chatApiConfigs: {},
               }}
             />

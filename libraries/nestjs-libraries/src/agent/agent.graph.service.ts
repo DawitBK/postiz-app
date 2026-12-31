@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import {
   BaseMessage,
   HumanMessage,
@@ -16,6 +16,10 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
+import {
+  NO_INVENTION,
+  withoutInvention,
+} from '@gitroom/nestjs-libraries/openai/grounded.text';
 
 const tools = !process.env.TAVILY_API_KEY
   ? []
@@ -101,6 +105,27 @@ const contentZod = (
         : z.array(content).min(2).describe(`Content for the new post`),
   });
 };
+
+const hostOf = (address: string) =>
+  address
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .split(/[/?#]/)[0] || address;
+
+/** What the post may state: the user's own request and what the research found. Hooks of other posts are style, not facts. */
+export const factsFor = (state: {
+  messages: BaseMessage[];
+  fresearch?: unknown;
+}) =>
+  [
+    state.messages[0]?.content,
+    ...(Array.isArray(state.fresearch) ? state.fresearch : []).map(
+      (m: BaseMessage) => m.content
+    ),
+  ]
+    .map((c) => (typeof c === 'string' ? c : JSON.stringify(c ?? '')))
+    .join('\n');
 
 @Injectable()
 export class AgentGraphService {
@@ -226,6 +251,8 @@ export class AgentGraphService {
         - Use simple english
         - Make sure you add "\n" between the lines
         - Don't take the hook from "request of the user"
+        - The existing hooks are only for style: take no fact, name or number from them
+        ${NO_INVENTION}
 
         <!-- BEGIN request of the user -->
         {request}
@@ -249,7 +276,7 @@ export class AgentGraphService {
       });
 
     return {
-      hook: outputHook,
+      hook: withoutInvention(outputHook, factsFor(state)),
     };
   }
 
@@ -281,6 +308,8 @@ export class AgentGraphService {
         - Try to put some call to action at the end of the post
         - Make sure you add "\n" between the lines
         - Add "\n" after every "."
+        - If the content information is empty, write only what the user request itself says
+        ${NO_INVENTION}
         
         Hook:
         {hook}
@@ -299,8 +328,28 @@ export class AgentGraphService {
         information: state.fresearch,
       });
 
+    // A sentence the request and the research do not back is taken out, and so is a web address nobody gave
+    const facts = factsFor(state);
+    const checked = [outputContent as any]
+      .flat()
+      .map((p) => ({
+        ...p,
+        content: withoutInvention(p.content, facts),
+        website:
+          p.website && facts.toLowerCase().includes(hostOf(p.website))
+            ? p.website
+            : undefined,
+      }))
+      .filter((p) => p.content);
+    if (checked.length === 0) {
+      throw new HttpException(
+        'There is not enough information to write this post. Add the facts it should contain and try again.',
+        422
+      );
+    }
+
     return {
-      content: outputContent,
+      content: Array.isArray(outputContent) ? checked : checked[0],
     };
   }
 

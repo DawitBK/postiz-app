@@ -1370,6 +1370,8 @@ Here are the things you can do:
 
 Post content can be added using the addPostContentFor{num} function.
 After using the addPostFor{num} it will create a new addPostContentFor{num+ 1} function.
+
+Write only what the user told you or what is in the post already. Never add or complete a name, job title, company, number, date or link you were not given: ask for it, or leave it out. If you don't know something, say so.
 `}
         labels={{
           title: t('your_assistant', 'Your Assistant'),

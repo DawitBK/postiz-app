@@ -58,7 +58,7 @@ export const TextArea: FC<{
           });
         }}
         autosuggestionsConfig={{
-          textareaPurpose: `Assist me in writing social media posts.`,
+          textareaPurpose: `Never add a name, job title, company, number, date or link the user has not written. Assist me in writing social media posts.`,
           chatApiConfigs: {},
         }}
       />
