@@ -341,7 +341,7 @@ export const AddOrEditWebhook: FC<{
                   }}
                   placeholder={t('write_your_post_placeholder', 'Write your post...')}
                   autosuggestionsConfig={{
-                    textareaPurpose: `Assist me in writing social media post`,
+                    textareaPurpose: `Never add a name, job title, company, number, date or link the user has not written. Assist me in writing social media post`,
                     chatApiConfigs: {},
                   }}
                 />

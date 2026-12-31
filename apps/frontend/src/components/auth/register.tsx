@@ -62,7 +62,7 @@ export function Register() {
         }),
       }
     );
-    // Kerchanshe change (DCC W-07): the engine is closed; an SSO account nobody created here is refused
+    // Fork change (DCC W-07): the engine is closed; an SSO account nobody created here is refused
     if (response.status === 403) {
       const answer = await response.json().catch(() => ({}));
       setRefusal(

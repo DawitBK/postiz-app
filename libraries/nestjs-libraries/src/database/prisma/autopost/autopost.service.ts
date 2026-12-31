@@ -20,6 +20,11 @@ import {
   organizationId,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { fetchPublicText } from '@gitroom/nestjs-libraries/dtos/webhooks/public.fetch';
+import {
+  cutText,
+  NO_INVENTION,
+  withoutInvention,
+} from '@gitroom/nestjs-libraries/openai/grounded.text';
 const parser = new Parser();
 
 interface WorkflowChannelsState {
@@ -238,6 +243,7 @@ export class AutopostService {
         - Add line breaks between sentences (\\n) 
         - Don't add hashtags
         - Add emojis when needed
+        ${NO_INVENTION}
         
         'description':
         {content}
@@ -248,9 +254,13 @@ export class AutopostService {
         content: description,
       });
 
+    // This goes out under the feed's link, so it may say only what the entry says. If nothing of it is left, the entry's own first words are used
     return {
       ...state,
-      description: socialMediaPostContent,
+      description:
+        withoutInvention(socialMediaPostContent, description) ||
+        cutText(striptags(description).replace(/\s+/g, ' '), 120)[0] ||
+        '',
     };
   }
 

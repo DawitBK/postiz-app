@@ -47,7 +47,7 @@ export class OauthProvider extends AuthProviderAbstract {
       state,
       redirect_uri: `${frontendUrl}/settings`,
     });
-    // Kerchanshe change (DCC W-07): PKCE, because the Group single sign-on requires it (see pkce.ts)
+    // Fork change (DCC W-07): PKCE, because the Group single sign-on requires it (see pkce.ts)
     if (this.pkceOn()) {
       params.set(
         'code_challenge',
@@ -114,7 +114,7 @@ export class OauthProvider extends AuthProviderAbstract {
     }
 
     const { email, sub: id, email_verified } = await response.json();
-    // Kerchanshe change: pass on what the identity provider says about the address (see sso-admission.ts)
+    // Fork change: pass on what the identity provider says about the address (see sso-admission.ts)
     return { email, id, emailVerified: email_verified === true || email_verified === 'true' };
   }
 }

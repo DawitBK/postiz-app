@@ -28,7 +28,7 @@ export class AuthService {
       return true;
     }
 
-    // Kerchanshe change (DCC W-07): upstream exempts the generic OAuth sign-in here, so anybody the identity provider
+    // Fork change (DCC W-07): upstream exempts the generic OAuth sign-in here, so anybody the identity provider
     // knows could create an account. With registration closed only the very first account may be made, and not by SSO.
     if (provider === Provider.GENERIC) {
       return false;
@@ -333,7 +333,7 @@ export class AuthService {
       return { jwt: await this.jwt(checkExists) };
     }
 
-    // Kerchanshe change (DCC W-07): with registration closed, the generic SSO may only sign in a person an engine
+    // Fork change (DCC W-07): with registration closed, the generic SSO may only sign in a person an engine
     // administrator has already created (matched by verified e-mail). Never hand a token to the registration screen.
     if (
       (provider as string) === Provider.GENERIC &&
